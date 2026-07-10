@@ -513,9 +513,17 @@ def main():
     dmx_buf = np.zeros(NUM_CHANNELS, dtype=np.uint8)
     dmx_scaled = np.zeros(NUM_CHANNELS, dtype=np.uint8)
 
+    # uTime is passed as a 32-bit GLSL float.  At 32-bit precision, the ULP at
+    # ~1M seconds is ~0.13 s — far larger than one frame (0.017 s), causing
+    # visible stepping.  Wrapping at 32768 s keeps the value in a range where
+    # float32 eps (~0.004 s) is well below one frame, with a seamless-enough
+    # wrap once every ~9 hours.
+    UTIME_WRAP = 32768.0
+
     while running:
         frame_start = time.perf_counter()
-        t = frame_start - t0
+        t_full = frame_start - t0          # 64-bit Python float — full elapsed time
+        t = t_full % UTIME_WRAP            # precision-safe value for GLSL float uniform
 
         # Read live params
         speed, trail, density, fps, brightness, active, spawn_gate_start_abs, spawn_gate_stop_abs, motion_scale = params.snapshot()
@@ -534,11 +542,11 @@ def main():
                 prog["uActive"].value = active
             if "uSpawnGateStart" in prog:
                 prog["uSpawnGateStart"].value = (
-                    spawn_gate_start_abs - t0 if spawn_gate_start_abs >= 0.0 else -1.0
+                    (spawn_gate_start_abs - t0) % UTIME_WRAP if spawn_gate_start_abs >= 0.0 else -1.0
                 )
             if "uSpawnGateStop" in prog:
                 prog["uSpawnGateStop"].value = (
-                    spawn_gate_stop_abs - t0 if spawn_gate_stop_abs >= 0.0 else -1.0
+                    (spawn_gate_stop_abs - t0) % UTIME_WRAP if spawn_gate_stop_abs >= 0.0 else -1.0
                 )
 
             fbo.use()
