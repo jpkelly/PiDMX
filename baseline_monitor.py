@@ -26,8 +26,11 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 def read_rainshine_pid():
     try:
-        out = os.popen("pgrep -f 'python3 .*rainshine_dmx.py' | head -1").read().strip()
-        return int(out) if out else None
+        # Ask systemd rather than pgrep: `pgrep -f` also matches the shell running
+        # it, which wins `head -1` whenever its PID is lower (after PID wraparound).
+        out = os.popen("systemctl show -p MainPID --value rainshine").read().strip()
+        pid = int(out) if out else 0
+        return pid if pid > 0 else None
     except Exception:
         return None
 

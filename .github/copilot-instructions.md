@@ -33,8 +33,8 @@ to an ENTTEC Pixel OCTO.
 | `uTrailLen` | int | Trail length in pixels (default 10) |
 | `uDensity` | float | ≥1: drops/column; <1: probability per cycle |
 | `uActive` | float | 1.0 = rain on, 0.0 = dark (sensor gate) |
-| `uSpawnGateStart` | float | uTime when gate opened (-1 = no gate) |
-| `uSpawnGateStop` | float | uTime when gate closed (-1 = no gate) |
+| `uSpawnGateStartAge` | float | Seconds since gate opened (-1 = no gate) |
+| `uSpawnGateStopAge` | float | Seconds since gate closed (-1 = no gate) |
 
 ## Shader Virtual Canvas
 ```
@@ -48,8 +48,8 @@ virtual row trailLen+ROWS ...  ← exit buffer below screen
 ```
 - `cycleLen = ROWS + 2 * trailLen`
 - `fragVirtual = trailLen + ROWS - 1 - row`
-- `tSpawn = (cycleIdx * cycleLen - phase) / spdRate` — exact uTime cycle was spawned
-- Spawn gate: `tSpawn >= uSpawnGateStart && tSpawn <= uSpawnGateStop`
+- `age = headF / spdRate` — seconds since this cycle spawned (always < one cycle)
+- Spawn gate: `age <= uSpawnGateStartAge && age >= uSpawnGateStopAge` — ages, not uTime values, so the `uTime` wrap can't replay old sessions
 - Trail: `dist = headVirtual - fragVirtual` (trail is ABOVE head, dist > 0)
 - Hue: `fract(t + hash2(seed, cycleIdx))` — unique per cycle pass
 - Brightness: `smoothstep(1.0, 0.0, t)` — smooth cubic fade to black at tail

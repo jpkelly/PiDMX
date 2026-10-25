@@ -8,8 +8,8 @@ uniform float uSpeed;      // default ~4.0 (pixels per second)
 uniform int   uTrailLen;   // default 10 (pixels)
 uniform float uDensity;    // default 3.0 (>=1: drops per column, <1: probability of a drop)
 uniform float uActive;         // 1.0 = rain enabled, 0.0 = screen dark
-uniform float uSpawnGateStart; // uTime when spawning started (-1.0 = no gate)
-uniform float uSpawnGateStop;  // uTime when spawning stopped (-1.0 = no gate)
+uniform float uSpawnGateStartAge; // seconds since spawning started (-1.0 = no gate)
+uniform float uSpawnGateStopAge;  // seconds since spawning stopped (-1.0 = no gate)
 
 out vec4 fragColor;
 
@@ -71,13 +71,14 @@ void main()
         float cycleIdx = floor(progress / float(cycleLen));
         float headF    = progress - cycleIdx * float(cycleLen);
 
-        // Exact uTime when this drop cycle's head was at virtual row 0 (top of screen)
-        float tSpawn   = (cycleIdx * float(cycleLen) - phase) / spdRate;
+        // Seconds since this drop cycle's head was at virtual row 0 (top of screen).
+        // Always small (< one cycle), so the gate is unaffected by uTime wrapping.
+        float age      = headF / spdRate;
 
         // Spawn gate — a cycle is shown only if it was spawned while sensor was active.
         // Any cycle that passes this check runs to completion, never interrupted.
-        if (uSpawnGateStart >= 0.0 && tSpawn < uSpawnGateStart) continue;
-        if (uSpawnGateStop  >= 0.0 && tSpawn > uSpawnGateStop)  continue;
+        if (uSpawnGateStartAge >= 0.0 && age > uSpawnGateStartAge) continue;  // spawned before gate opened
+        if (uSpawnGateStopAge  >= 0.0 && age < uSpawnGateStopAge)  continue;  // spawned after gate closed
 
         // Probabilistic density
         if (density < 1.0) {

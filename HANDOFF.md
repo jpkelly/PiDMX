@@ -83,7 +83,7 @@ motion_brightness_full = 150.0
 ## Key Technical Details
 
 ### Shader Uniforms
-`uTime`, `uSpeed`, `uTrailLen`, `uDensity`, `uActive`, `uSpawnGateStart`, `uSpawnGateStop`
+`uTime`, `uSpeed`, `uTrailLen`, `uDensity`, `uActive`, `uSpawnGateStartAge`, `uSpawnGateStopAge`
 
 ### Params Snapshot Order
 ```python

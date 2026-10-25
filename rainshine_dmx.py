@@ -540,13 +540,17 @@ def main():
                 prog["uDensity"].value = density
             if "uActive" in prog:
                 prog["uActive"].value = active
-            if "uSpawnGateStart" in prog:
-                prog["uSpawnGateStart"].value = (
-                    (spawn_gate_start_abs - t0) % UTIME_WRAP if spawn_gate_start_abs >= 0.0 else -1.0
+            # Gates are passed as ages (seconds since opened/closed), not as uTime
+            # values: wrapped absolute times would replay the last session every
+            # UTIME_WRAP seconds.  Clamped at 0 because the sensor thread can set
+            # a gate just after frame_start, and a negative age means "no gate".
+            if "uSpawnGateStartAge" in prog:
+                prog["uSpawnGateStartAge"].value = (
+                    max(0.0, frame_start - spawn_gate_start_abs) if spawn_gate_start_abs >= 0.0 else -1.0
                 )
-            if "uSpawnGateStop" in prog:
-                prog["uSpawnGateStop"].value = (
-                    (spawn_gate_stop_abs - t0) % UTIME_WRAP if spawn_gate_stop_abs >= 0.0 else -1.0
+            if "uSpawnGateStopAge" in prog:
+                prog["uSpawnGateStopAge"].value = (
+                    max(0.0, frame_start - spawn_gate_stop_abs) if spawn_gate_stop_abs >= 0.0 else -1.0
                 )
 
             fbo.use()
