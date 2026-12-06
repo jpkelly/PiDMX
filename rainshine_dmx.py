@@ -172,6 +172,9 @@ presence_threshold = 0.0
 motion_threshold = 0.0
 # Consecutive trigger hits required before activation (debounce)
 trigger_hits = 1
+# Seconds of presence with no motion before the sensor's presence algorithm is
+# reset (clears a latched/drifted presence flag). 0 = never.
+presence_stale_reset = 300.0
 """
 
 
@@ -309,6 +312,9 @@ def start_sensor_thread(params, cfg):
     above the visible area, always appearing fully-formed at the top edge.
     On idle: closes the spawn gate so in-flight drops exit naturally off the
     bottom before the screen goes dark.  No masking used.
+    If the chip flags presence with no motion for `presence_stale_reset`
+    seconds, its presence algorithm is reset so a stuck presence flag can't
+    hold the gate open forever.
     """
     if not cfg.getboolean("sensor", "enabled", fallback=False):
         return None
@@ -317,6 +323,8 @@ def start_sensor_thread(params, cfg):
     presence_threshold = cfg.getfloat("sensor", "presence_threshold", fallback=0.0)
     motion_threshold   = cfg.getfloat("sensor", "motion_threshold", fallback=0.0)
     trigger_hits       = max(1, cfg.getint("sensor", "trigger_hits", fallback=1))
+    # Seconds of presence-without-motion before re-baselining the chip (0 = never)
+    stale_reset        = max(0.0, cfg.getfloat("sensor", "presence_stale_reset", fallback=300.0))
     # Brightness floor when present but not moving (0.0–1.0 multiplier on params.brightness)
     motion_base        = max(0.0, min(1.0, cfg.getfloat("sensor", "motion_brightness_base", fallback=0.35)))
     # motion_value that maps to full brightness (tune to your environment)
@@ -331,8 +339,9 @@ def start_sensor_thread(params, cfg):
             sensor = adafruit_sths34pf80.STHS34PF80(i2c)
             log.info(
                 "STHS34PF80 sensor ready — presence detection active "
-                "(presence_threshold=%.2f, motion_threshold=%.2f, trigger_hits=%d)",
-                presence_threshold, motion_threshold, trigger_hits,
+                "(presence_threshold=%.2f, motion_threshold=%.2f, trigger_hits=%d, "
+                "presence_stale_reset=%.0fs)",
+                presence_threshold, motion_threshold, trigger_hits, stale_reset,
             )
         except Exception as exc:
             log.warning("Sensor unavailable (%s) — rain fully visible", exc)
@@ -345,6 +354,7 @@ def start_sensor_thread(params, cfg):
         currently_active = False
         motion_ema       = 0.0   # exponential moving average of abs(motion_value)
         presence_ema     = 0.0   # smoothing for presence_value to reduce single-sample spikes
+        still_since      = None  # t_now when presence-without-motion began, else None
         EMA_ALPHA        = 0.15  # smoothing factor — higher = faster response
 
         while True:
@@ -382,6 +392,34 @@ def start_sensor_thread(params, cfg):
                     if hit_streak >= trigger_hits:
                         last_triggered = t_now
 
+                    # Latched-presence watchdog.  The chip's presence flag can stick
+                    # on with nobody there (2026-12-05: flag held, TPRESENCE ~4700,
+                    # no motion, rain never stopped; an algorithm reset cleared it,
+                    # most likely a stale presence baseline).  Presence with no
+                    # motion for stale_reset seconds → reset the presence algorithm
+                    # so it re-learns the room; the gate then closes after `hold`.
+                    if presence_flag and not motion_hit:
+                        if still_since is None:
+                            still_since = t_now
+                    else:
+                        still_since = None
+
+                    if stale_reset > 0.0 and still_since is not None and t_now - still_since >= stale_reset:
+                        log.info(
+                            "Sensor: presence held %.0fs with no motion (presence_value=%.0f) — "
+                            "resetting presence algorithm",
+                            t_now - still_since, presence_value,
+                        )
+                        # Cleared before the reset so a failing reset retries after
+                        # another stale_reset, not on every poll.
+                        still_since  = None
+                        hit_streak   = 0
+                        presence_ema = 0.0
+                        # Algorithm reset only (ODR off → RESET_ALGO → ODR restored),
+                        # as the driver's own __init__ does.  Not sensor.reset(): that
+                        # also reboots OTP, leaving ODR at power-down and the sensor dead.
+                        sensor._algorithm_reset()
+
             except Exception as exc:
                 log.warning("Sensor read error: %s", exc)
 
@@ -394,7 +432,7 @@ def start_sensor_thread(params, cfg):
                     params.spawn_gate_start_abs = time.perf_counter()
                     params.spawn_gate_stop_abs  = -1.0
                 currently_active = True
-                log.debug("Sensor: activated — spawn gate open")
+                log.info("Sensor: activated — spawn gate open")
 
             elif not sensor_firing and currently_active:
                 # Close spawn gate: no new cycles start.
@@ -402,7 +440,7 @@ def start_sensor_thread(params, cfg):
                 with params.lock:
                     params.spawn_gate_stop_abs = time.perf_counter()
                 currently_active = False
-                log.debug("Sensor: deactivated — spawn gate closed, drops drain naturally")
+                log.info("Sensor: deactivated — spawn gate closed, drops drain naturally")
 
             # Drive brightness via motion: presence-only → motion_base, active motion → 1.0
             # Always use the live EMA — never snap to 0 on hold expiry.

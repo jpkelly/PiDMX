@@ -58,6 +58,7 @@ virtual row trailLen+ROWS ...  ← exit buffer below screen
 - `presence` = warm body in range (even still). `motion` = change in IR (movement).
 - `motion_value` is **signed** — moving away = negative. ALWAYS use `abs(motion_value)` for thresholds.
 - Spawn gate fires on `presence_hit OR motion_hit`, holds for `trigger_hold` seconds.
+- The chip's presence flag can stick on with nobody there (seen 2026-12-05, TPRESENCE ~4700 with no motion; rain never stopped; an algorithm reset cleared it). Watchdog: presence with no `motion_hit` for `presence_stale_reset` s → `sensor._algorithm_reset()`. Never call `sensor.reset()` at runtime — it reboots OTP and leaves ODR at power-down.
 - `motion_scale` in `Params` multiplies `brightness` → `effective_brightness` in render loop.
 - `motion_base` (config: `motion_brightness_base`) = floor at still presence.
 - `motion_full` (config: `motion_brightness_full`) = motion_value that hits 1.0.

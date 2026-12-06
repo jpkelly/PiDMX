@@ -64,6 +64,7 @@ trigger_hold = 5.0
 presence_threshold = 2.0
 motion_threshold = 5.0
 trigger_hits = 1
+presence_stale_reset = 300.0
 motion_brightness_base = 0.01
 motion_brightness_full = 150.0
 ```
@@ -114,6 +115,7 @@ effective_brightness = params.brightness * params.motion_scale
 | `trigger_hold` | `[sensor]` | Seconds of inactivity before gate closes |
 | `presence_threshold` | `[sensor]` | Raw presence_value floor to count as hit |
 | `motion_threshold` | `[sensor]` | Raw abs(motion_value) floor to count as hit |
+| `presence_stale_reset` | `[sensor]` | Seconds of presence with no motion before the chip's presence algorithm is reset (clears a latched flag; 0 = never) |
 | `motion_brightness_base` | `[sensor]` | Dim floor brightness when still (0.0–1.0) |
 | `motion_brightness_full` | `[sensor]` | motion_value that maps to full brightness |
 
